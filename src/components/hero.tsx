@@ -11,6 +11,7 @@ type HeroSlide = {
   ctaHref: string;
   mediaType: "video" | "image";
   mediaSrc: string;
+  posterSrc?: string;
   fallbackBg: string;
   overlayBg: string;
 };
@@ -27,6 +28,7 @@ const SLIDES: HeroSlide[] = [
     ctaHref: "#services-ai",
     mediaType: "video",
     mediaSrc: "/hero/hero.mp4",
+    posterSrc: "/hero/hero-poster.jpg",
     fallbackBg:
       "radial-gradient(circle at 82% 52%, rgba(56, 189, 248, 0.34) 0%, rgba(168, 85, 247, 0.32) 26%, rgba(30, 12, 56, 0.45) 48%, #040308 74%)",
     overlayBg:
@@ -65,6 +67,7 @@ const SLIDES: HeroSlide[] = [
 export default function Hero() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [failedMedia, setFailedMedia] = useState<Record<string, boolean>>({});
+  const [videoReady, setVideoReady] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const goNext = useCallback(() => {
@@ -83,6 +86,10 @@ export default function Hero() {
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
+
+    if (video.readyState >= 2) {
+      setVideoReady(true);
+    }
 
     if (SLIDES[activeIndex].mediaType === "video") {
       video.play().catch(() => {
@@ -123,6 +130,20 @@ export default function Hero() {
               style={{ background: slide.fallbackBg }}
             />
 
+            {/* Instant First-Frame Poster underneath video for zero-latency LCP */}
+            {slide.mediaType === "video" && slide.posterSrc && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={slide.posterSrc}
+                alt=""
+                fetchPriority="high"
+                decoding="sync"
+                className={`absolute inset-0 h-full w-full object-cover object-center transition-transform duration-[1800ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  isActive ? "scale-100" : "scale-[1.05]"
+                }`}
+              />
+            )}
+
             {/* Slide Media with subtle cinematic scale settle */}
             {slide.mediaType === "video" && !hasMediaError && (
               <video
@@ -132,16 +153,15 @@ export default function Hero() {
                 loop
                 playsInline
                 preload="auto"
+                poster={slide.posterSrc}
+                onLoadedData={() => setVideoReady(true)}
+                onCanPlay={() => setVideoReady(true)}
                 onError={() => markMediaFailed(slide.id)}
-                className={`absolute inset-0 h-full w-full object-cover object-center transition-transform duration-[1800ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+                className={`absolute inset-0 h-full w-full object-cover object-center transition-[transform,opacity] duration-[1200ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
                   isActive ? "scale-100" : "scale-[1.05]"
-                }`}
+                } ${videoReady ? "opacity-100" : "opacity-0"}`}
               >
-                <source
-                  src={slide.mediaSrc}
-                  type="video/mp4"
-                  onError={() => markMediaFailed(slide.id)}
-                />
+                <source src={slide.mediaSrc} type="video/mp4" />
               </video>
             )}
 
@@ -150,6 +170,7 @@ export default function Hero() {
               <img
                 src={slide.mediaSrc}
                 alt={slide.titleLines.join(" ")}
+                loading="eager"
                 onError={() => markMediaFailed(slide.id)}
                 className={`absolute inset-0 h-full w-full object-cover object-center transition-transform duration-[1800ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
                   isActive ? "scale-100" : "scale-[1.05]"
